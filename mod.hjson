@@ -1,0 +1,8 @@
+displayName: "Campaign Reporter"
+name: "campaign-reporter"
+author: "Zev Spitz"
+main: "campaignreporter.CampaignReporterMod"
+description: "Reports campaign sector infrastructure and resources."
+version: 0.1
+minGameVersion: 158
+java: true

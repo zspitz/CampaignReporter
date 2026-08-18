@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=./clang-format-21.x.json
+
+---
+Language: Java
+
+# Indentation
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+
+# Line endings
+UseCRLF: true
+
+# Braces
+BreakBeforeBraces: Attach
+BraceWrapping:
+  AfterClass: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: false
+  AfterNamespace: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeCatch: false
+  BeforeElse: false
+  IndentBraces: false
+
+# Preserve short blocks/statements
+AllowShortBlocksOnASingleLine: Always
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse 
+AllowShortLoopsOnASingleLine: true
+
+# Spaces
+SpaceAfterCStyleCast: false
+SpaceAfterLogicalNot: false
+SpaceAfterTemplateKeyword: false
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeParens: ControlStatements
+SpaceBeforeRangeBasedForLoopColon: true
+SpaceInEmptyBlock: false
+SpacesInAngles: "Never"
+SpacesInCStyleCastParentheses: false
+SpacesInConditionalStatement: false
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
+
+# Operators
+SpaceAroundPointerQualifiers: Default
+
+# Commas / semicolons
+SpaceBeforeCpp11BracedList: false
+
+# Blank lines
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+
+# Switch/case
+IndentCaseLabels: true
+IndentCaseBlocks: true
+
+# Imports
+SortIncludes:
+  Enabled: false
+
+# Generals
+ColumnLimit: 120
+DerivePointerAlignment: false
+InsertNewlineAtEOF: true
+BreakBeforeTernaryOperators: true

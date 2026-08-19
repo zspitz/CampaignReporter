@@ -15,12 +15,9 @@ public abstract class ResourceLocation<T> {
         this.resource = Objects.requireNonNull(resource, "resource");
         this.sector = Objects.requireNonNull(sector, "sector");
 
-        if (x <= 0)
-            throw new IllegalArgumentException("x must be greater than 0");
-        if (y <= 0)
-            throw new IllegalArgumentException("y must be greater than 0");
-        if (amount <= 0)
-            throw new IllegalArgumentException("amount must be greater than 0");
+        if (x <= 0) throw new IllegalArgumentException("x must be greater than 0");
+        if (y <= 0) throw new IllegalArgumentException("y must be greater than 0");
+        if (amount <= 0) throw new IllegalArgumentException("amount must be greater than 0");
 
         this.x = x;
         this.y = y;

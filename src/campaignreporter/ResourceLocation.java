@@ -24,4 +24,6 @@ public abstract class ResourceLocation<T> {
         this.amount = amount;
         this.unit = Objects.requireNonNull(unit);
     }
+
+    public abstract String statusText();
 }

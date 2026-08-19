@@ -129,14 +129,8 @@ public class CampaignReporter {
 
         if (singleSector) {
             for (var location : locations) {
-                // TODO move this logic into polymorphic method on ResourceLocation
-                var status = location instanceof LiquidLocation            ? "pumpable"
-                             : location instanceof UncollectedItemLocation ? "drillable"
-                             : location instanceof CollectedItemLocation collected
-                                 ? collected.status == ResourceStatus.LAUNCH_PAD ? "launchpad" : "core"
-                                 : "unknown";
-
-                builder.append("%d, %d : %s, %d\n".formatted(location.x, location.y, status, location.amount));
+                builder.append(
+                    "%d, %d : %s, %d\n".formatted(location.x, location.y, location.statusText(), location.amount));
             }
             trimBuilderEOL(builder);
             return builder.toString();

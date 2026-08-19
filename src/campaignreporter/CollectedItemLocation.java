@@ -10,4 +10,9 @@ public class CollectedItemLocation extends ResourceLocation<Item> {
         super(item, sector, x, y, amount, Unit.ITEMS);
         this.status = status;
     }
+
+    @Override
+    public String statusText() {
+        return status == ResourceStatus.CORE ? "core" : "launchpad";
+    }
 }

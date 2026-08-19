@@ -128,12 +128,13 @@ public class CampaignReporter {
         var builder = new StringBuilder();
 
         if (singleSector) {
-            for (var location : locations) {
-                builder.append(
-                    "%d, %d : %s, %d\n".formatted(location.x, location.y, location.statusText(), location.amount));
-            }
-            trimBuilderEOL(builder);
-            return builder.toString();
+            // TODO location.amount means different things:
+            //  - for collected items, it's the amount in launchpad or core
+            //  - for uncollected items, it's the number of tiles
+            return locations.toString(
+                "\n",
+                location
+                -> "%d, %d : %s, %d".formatted(location.x, location.y, location.statusText(), location.amount));
         }
 
         var bySector = new ObjectMap<Sector, Seq<ResourceLocation<?>>>();
@@ -159,15 +160,14 @@ public class CampaignReporter {
             int core = 0;
             int uncollected = 0;
 
+            // TODO what about in vaults/containers or liquid containers/tanks?
             for (var location : group) {
-                if (location instanceof CollectedItemLocation collected) {
-                    if (collected.status == ResourceStatus.LAUNCH_PAD) {
-                        launchable += collected.amount;
-                    } else if (collected.status == ResourceStatus.CORE) {
-                        core += collected.amount;
-                    }
-                } else {
+                if (!(location instanceof CollectedItemLocation collected)) {
                     uncollected += location.amount;
+                } else if (collected.status == ResourceStatus.LAUNCH_PAD) {
+                    launchable += collected.amount;
+                } else if (collected.status == ResourceStatus.CORE) {
+                    core += collected.amount;
                 }
             }
 
@@ -180,7 +180,6 @@ public class CampaignReporter {
 
     // the whereis overloads return string values; they are intended for use in the
     // console
-    // they get the resource locations from getResourceLocations
     public String whereis(Item item, Sector sector) {
         return formattedLocations(item, sector);
     }
@@ -274,7 +273,7 @@ public class CampaignReporter {
         return result;
     }
 
-    public String receivers(Sector sector) {
+    public String landingPads(Sector sector) {
         var landingPads = getLandingPads(sector);
         if (landingPads.isEmpty()) { return "No landing pads."; }
         return landingPads.toString("\n", pad -> {
@@ -285,15 +284,15 @@ public class CampaignReporter {
         });
     }
 
-    public String receivers(String sectorName) {
+    public String landingPads(String sectorName) {
         // TODO this finds by internal name; handle also localized names
         SectorPreset preset = Vars.content.getByName(ContentType.sector, sectorName);
         if (preset == null) { throw new IllegalArgumentException("Unknown sector: " + sectorName); }
-        return receivers(preset.sector);
+        return landingPads(preset.sector);
     }
 
-    public String receivers() {
-        return receivers((Sector)null);
+    public String landingPads() {
+        return landingPads((Sector)null);
     }
 
     public void dashboard() {

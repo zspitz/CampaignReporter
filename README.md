@@ -18,12 +18,23 @@ I'm not sure yet of the feature scope of the mod. Some possible directions:
 
 WIP. Bear with me please.
 
-## Installation
+## Local build + installation
 
-1. Download from the Releases page.
-2. Save into the local `mods` folder.
+From the root folder:
 
-<sub>(This repo is modified from the [official JVM mod template](https://github.com/Anuken/MindustryJavaModTemplate/tree/master), which uses GH Actions to produce a `.jar` that works on both desktop and Android.)</sub>
+```
+.\gradlew build
+```
+
+The Gradle script automatically (on Windows, not on Steam) copies the desktop `.jar` from `./build/libs` to the Mindustry mods directory.
+
+## GH Actions build + Installation
+
+1. Go to the [Actions](https://github.com/zspitz/CampaignReporter/actions) page.
+2. Find the most recent workflow run.
+3. Under the **Artfiacts** section, download the `.jar` that works with both desktop and Android.
+
+<sub>(This plumbing comes from the [official JVM mod template](https://github.com/Anuken/MindustryJavaModTemplate/tree/master))</sub>
 
 ## Usage
 

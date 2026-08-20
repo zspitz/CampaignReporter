@@ -43,7 +43,7 @@ public class LandingPadData {
         this.sector = Objects.requireNonNull(sector, "sector");
         this.x = x;
         this.y = y;
-        this.item = Objects.requireNonNull(item, "item");
+        this.item = item;
         this.sources = new Seq<>(Objects.requireNonNull(sources, "sources"));
         this.rate = rate;
     }

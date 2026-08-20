@@ -1,0 +1,37 @@
+# Campaign Reporter
+
+This is a Mindustry mod that aims to answer the following burning questions:
+
+* In which sectors do I have launch pads with resource X?
+* In which sectors do I have landing pads in use, that I can replace with local processing?
+
+Currently, it's possible to open the in-game console in any sector, type in `campaign.landingPads()`, and get a list of all landing pads in all sectors:
+
+![campaign.landingPads() output](screenshot-landingpads.png)
+
+<sub>*Note the launchpads with actively configured sources, that include the rates of transfer*</sub>
+
+I'm not sure yet of the feature scope of the mod. Some possible directions:
+
+* Extend to answering additional questions, such as "Where do I have core/unprocessed resource X?"
+* UI dialog with a sortable list
+
+WIP. Bear with me please.
+
+## Installation
+
+1. Download from the Releases page.
+2. Save into the local `mods` folder.
+
+<sub>(This repo is modified from the [official JVM mod template](https://github.com/Anuken/MindustryJavaModTemplate/tree/master), which uses GH Actions to produce a `.jar` that works on both desktop and Android.)</sub>
+
+## Usage
+
+Open the in-game console and type any of the following:
+
+| Command | Description | Example |
+| -- | -- | -- |
+| `campaign.landingPads()` | Lists all the landing pads in all previously entered sectors | |
+| `campaign.landingPads("sector-name")` | Lists all the landing pads in a given sector | `campaign.landingPads("testingGrounds") |
+
+More to come.

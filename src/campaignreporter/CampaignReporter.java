@@ -13,6 +13,7 @@ import mindustry.type.SectorPreset;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.util.Comparator;
 import mindustry.io.SaveIO;
 import mindustry.io.SaveVersion;
 
@@ -216,9 +217,10 @@ public class CampaignReporter {
         // get landing pads in the non-current sectors by loading them into a custom world; produce LandingPadData
         // instances
         if (sector == null || sector != currentSector) {
-            var savedSectors = sector == null ? Vars.state.getSector().planet.sectors : Seq.with(sector);
+            var savedSectors = sector == null ? currentSector.planet.sectors : Seq.with(sector);
 
             savedSectors.each(s -> {
+                if (s == currentSector) return;
                 if (!s.hasBase() || s.save == null) return;
 
                 var realWorld = Vars.world;
@@ -276,12 +278,75 @@ public class CampaignReporter {
     public String landingPads(Sector sector) {
         var landingPads = getLandingPads(sector);
         if (landingPads.isEmpty()) { return "No landing pads."; }
-        return landingPads.toString("\n", pad -> {
-            var sourcesString = pad.sources.isEmpty() ? "" : " <- " + pad.sources.toString(", ", s -> s.name());
-            var rateString = pad.rate > 0 ? "%.0f/m ".formatted(pad.rate) : "";
-            return "%s %d,%d: %s %s %s".formatted(pad.sector.name(), pad.x, pad.y, rateString, pad.item.localizedName,
-                                                    sourcesString);
-        });
+
+        ObjectMap<Sector, ObjectMap<Item, Seq<LandingPadData>>> groupedWithItem = new ObjectMap<>();
+        // when grouping pads by item we can't have a grouping by null, for when the pad has no item set
+        // we need a separate object map for that
+        ObjectMap<Sector, Seq<LandingPadData>> groupedWithoutItem = new ObjectMap<>();
+
+        for (var pad : landingPads) {
+            if (pad.item == null) {
+                var destGroup = groupedWithoutItem.get(pad.sector);
+                if (destGroup == null) {
+                    destGroup = new Seq<>();
+                    groupedWithoutItem.put(pad.sector, destGroup);
+                }
+                destGroup.add(pad);
+                continue;
+            }
+
+            var byItem = groupedWithItem.get(pad.sector);
+            if (byItem == null) {
+                byItem = new ObjectMap<>();
+                groupedWithItem.put(pad.sector, byItem);
+            }
+            var destGroup = byItem.get(pad.item);
+            if (destGroup == null) {
+                destGroup = new Seq<>();
+                byItem.put(pad.item, destGroup);
+            }
+            destGroup.add(pad);
+        }
+
+        Seq<String> output = new Seq<>();
+        Seq<Sector> sectorKeys = groupedWithItem.keys().toSeq();
+        for (var sectorKey : groupedWithoutItem.keys()) { sectorKeys.addUnique(sectorKey); }
+
+        sectorKeys.sort(Comparator.comparing((Sector s) -> s.name()));
+
+        for (var sectorKey : sectorKeys) {
+            var withoutItem = groupedWithoutItem.get(sectorKey);
+            if (withoutItem != null) {
+                var coordinates = withoutItem.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
+                output.add("%s (%s)".formatted(sectorKey.name(), coordinates));
+            }
+
+            var byItem = groupedWithItem.get(sectorKey);
+            if (byItem == null) { continue; }
+            Seq<Item> items = byItem.keys().toSeq();
+            items.sort(Comparator.comparing(item -> item == null ? "" : item.localizedName));
+
+            for (var item : items) {
+                var pads = byItem.get(item);
+                pads.sort(Comparator.comparingInt((LandingPadData pad) -> pad.x).thenComparingInt(pad -> pad.y));
+                var coordinates = pads.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
+
+                // when there are multiple landing pads requesting the same resource, they will all be receiving from
+                // all the sources configured to launch to the sector of the landing pads. we only need to look at the
+                // first pad for a given item to generate the sources
+                var first = pads.first();
+                var sources =
+                    first.sources.isEmpty() ? "" : " <- " + first.sources.toString(", ", source -> source.name());
+
+                var rate = first.rate > 0 ? " @ %.0f/m".formatted(first.rate) : "";
+
+                // sector: item @ rate (coords) <- sources
+                output.add(
+                    "%s: %s%s (%s)%s".formatted(sectorKey.name(), item.localizedName, rate, coordinates, sources));
+            }
+        }
+
+        return output.toString("\n");
     }
 
     public String landingPads(String sectorName) {

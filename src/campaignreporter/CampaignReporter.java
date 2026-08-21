@@ -5,34 +5,17 @@ import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
 import mindustry.ctype.UnlockableContent;
-import mindustry.gen.Groups;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.type.Sector;
 import mindustry.type.SectorPreset;
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.io.IOException;
 import java.util.Comparator;
-import mindustry.io.SaveIO;
-import mindustry.io.SaveVersion;
+import java.util.Objects;
 
 public class CampaignReporter {
     private static void trimBuilderEOL(StringBuilder builder) {
         if (builder.length() == 0) { return; }
         builder.setLength(builder.length() - 1);
-    }
-
-    private static void skipRegion(DataInputStream stream) throws IOException {
-        int remaining = stream.readInt();
-        byte[] buffer = new byte[8192];
-
-        while (remaining > 0) {
-            int read = stream.read(buffer, 0, Math.min(buffer.length, remaining));
-            if (read < 0) { throw new IOException("Unexpected end of save file"); }
-
-            remaining -= read;
-        }
     }
 
     private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {
@@ -198,81 +181,8 @@ public class CampaignReporter {
         throw new IllegalArgumentException("Unknown item or liquid: " + name);
     }
 
-    private final SaveInspectionWorld inspectionWorld = new SaveInspectionWorld();
-
     private Seq<LandingPadData> getLandingPads(Sector sector) {
-        var result = new Seq<LandingPadData>();
-
-        var currentSector = Vars.state.getSector();
-
-        // get landing pads in current sector by iterating over Groups.build; produce LandingPadData instances
-        if (sector == null || sector == currentSector) {
-            Groups.build.each(build -> {
-                var data = LandingPadData.fromBuilding(build, currentSector);
-                if (data == null) return;
-                result.add(data);
-            });
-        }
-
-        // get landing pads in the non-current sectors by loading them into a custom world; produce LandingPadData
-        // instances
-        if (sector == null || sector != currentSector) {
-            var savedSectors = sector == null ? currentSector.planet.sectors : Seq.with(sector);
-
-            savedSectors.each(s -> {
-                if (s == currentSector) return;
-                if (!s.hasBase() || s.save == null) return;
-
-                var realWorld = Vars.world;
-                Vars.world = inspectionWorld;
-                var context = inspectionWorld.makeSectorContext(s);
-
-                try (var stream = SaveIO.getStream(s.save.file)) {
-                    SaveIO.readHeader(stream);
-
-                    int version = stream.readInt();
-                    SaveVersion saveVersion = SaveIO.versions.get(version);
-
-                    if (saveVersion == null) { throw new IOException("Unknown save version: " + version); }
-
-                    // Skip meta region.
-                    skipRegion(stream);
-
-                    // Save versions >= 12 have a data-patches region.
-                    if (version >= 12) { skipRegion(stream); }
-
-                    // Read the content mapping. This is required because block IDs in
-                    // the save are mapped through the names stored in this region.
-                    int contentLength = stream.readInt();
-                    byte[] contentData = new byte[contentLength];
-                    stream.readFully(contentData);
-
-                    saveVersion.readContentHeader(new DataInputStream(new ByteArrayInputStream(contentData)));
-
-                    // Read the map region into memory, then let SaveVersion deserialize it.
-                    int mapLength = stream.readInt();
-                    byte[] mapData = new byte[mapLength];
-                    stream.readFully(mapData);
-
-                    saveVersion.readMap(new DataInputStream(new ByteArrayInputStream(mapData)), context);
-
-                    // The save has now populated inspectionWorld with its buildings.
-                    inspectionWorld.tiles.each((x, y) -> {
-                        var tile = inspectionWorld.tile(x, y);
-
-                        if (!tile.isCenter()) return;
-                        var data = LandingPadData.fromBuilding(tile.build, s);
-                        if (data == null) return;
-                        result.add(data);
-                    });
-
-                } catch (IOException e) {
-                    throw new RuntimeException("Failed to inspect sector save: " + s, e);
-                } finally { Vars.world = realWorld; }
-            });
-        }
-
-        return result;
+        return ScanPlanet.byBuilding(sector, LandingPadData::fromBuilding);
     }
 
     public String landingPads(Sector sector) {
@@ -350,6 +260,8 @@ public class CampaignReporter {
     }
 
     public String landingPads(String sectorName) {
+        Objects.requireNonNull(sectorName);
+
         // TODO this finds by internal name; handle also localized names
         SectorPreset preset = Vars.content.getByName(ContentType.sector, sectorName);
         if (preset == null) { throw new IllegalArgumentException("Unknown sector: " + sectorName); }

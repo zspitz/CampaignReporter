@@ -18,6 +18,15 @@ public class CampaignReporter {
         builder.setLength(builder.length() - 1);
     }
 
+    private static Sector findByName(String sectorName) {
+        Objects.requireNonNull(sectorName);
+
+        // TODO this finds by internal name; handle also localized names
+        SectorPreset preset = Vars.content.getByName(ContentType.sector, sectorName);
+        if (preset == null) { throw new IllegalArgumentException("Unknown sector: " + sectorName); }
+        return preset.sector;
+    }
+
     private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {
         if (!(content instanceof Item) && !(content instanceof Liquid)) {
             throw new IllegalArgumentException("Resource must be an Item or Liquid");
@@ -195,7 +204,7 @@ public class CampaignReporter {
         ObjectMap<Sector, Seq<LandingPadData>> groupedWithoutItem = new ObjectMap<>();
 
         for (var pad : landingPads) {
-            if (pad.item == null) {
+            if (pad.receivedItem == null) {
                 var destGroup = groupedWithoutItem.get(pad.sector);
                 if (destGroup == null) {
                     destGroup = new Seq<>();
@@ -210,10 +219,10 @@ public class CampaignReporter {
                 byItem = new ObjectMap<>();
                 groupedWithItem.put(pad.sector, byItem);
             }
-            var destGroup = byItem.get(pad.item);
+            var destGroup = byItem.get(pad.receivedItem);
             if (destGroup == null) {
                 destGroup = new Seq<>();
-                byItem.put(pad.item, destGroup);
+                byItem.put(pad.receivedItem, destGroup);
             }
             destGroup.add(pad);
         }
@@ -241,13 +250,13 @@ public class CampaignReporter {
                 pads.sort(Comparator.comparingInt((LandingPadData pad) -> pad.x).thenComparingInt(pad -> pad.y));
                 var coordinates = pads.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
 
-                // when there are multiple landing pads requesting the same resource, they will all be receiving from
-                // all the sources configured to launch to the sector of the landing pads. we only need to look at the
-                // first pad for a given item to generate the sources
+                // when there are multiple landing pads in a single sector requesting the same resource, they will all
+                // be receiving from all the sources configured to launch to the sector of the landing pads, and they
+                // will all have the same cumulative rate. we only need to look at the first pad for a given item to
+                // generate the sources and get the rate
                 var first = pads.first();
                 var sources =
                     first.sources.isEmpty() ? "" : " <- " + first.sources.toString(", ", source -> source.name());
-
                 var rate = first.rate > 0 ? " @ %.0f/m".formatted(first.rate) : "";
 
                 // sector: item @ rate (coords) <- sources
@@ -260,16 +269,89 @@ public class CampaignReporter {
     }
 
     public String landingPads(String sectorName) {
-        Objects.requireNonNull(sectorName);
-
-        // TODO this finds by internal name; handle also localized names
-        SectorPreset preset = Vars.content.getByName(ContentType.sector, sectorName);
-        if (preset == null) { throw new IllegalArgumentException("Unknown sector: " + sectorName); }
-        return landingPads(preset.sector);
+        return landingPads(findByName(sectorName));
     }
 
     public String landingPads() {
         return landingPads((Sector)null);
+    }
+
+    private Seq<LaunchpadData> getLaunchpads(Sector sector) {
+        return ScanPlanet.byBuilding(sector, LaunchpadData::fromBuilding);
+    }
+
+    public String launchpads(Sector sector) {
+        var launchpads = getLaunchpads(sector);
+        if (launchpads.isEmpty()) { return "No launch pads."; }
+
+        ObjectMap<Sector, ObjectMap<Item, Seq<LaunchpadData>>> groupedWithItem = new ObjectMap<>();
+        ObjectMap<Sector, Seq<LaunchpadData>> groupedWithoutItem = new ObjectMap<>();
+
+        for (var pad : launchpads) {
+            if (pad.launchItem == null) {
+                var destGroup = groupedWithoutItem.get(pad.sector);
+                if (destGroup == null) {
+                    destGroup = new Seq<>();
+                    groupedWithoutItem.put(pad.sector, destGroup);
+                }
+                destGroup.add(pad);
+                continue;
+            }
+
+            var byItem = groupedWithItem.get(pad.sector);
+            if (byItem == null) {
+                byItem = new ObjectMap<>();
+                groupedWithItem.put(pad.sector, byItem);
+            }
+
+            var destGroup = byItem.get(pad.launchItem);
+            if (destGroup == null) {
+                destGroup = new Seq<>();
+                byItem.put(pad.launchItem, destGroup);
+            }
+            destGroup.add(pad);
+        }
+
+        Seq<String> output = new Seq<>();
+        Seq<Sector> sectorKeys = groupedWithItem.keys().toSeq();
+        for (var sectorKey : groupedWithoutItem.keys()) { sectorKeys.addUnique(sectorKey); }
+
+        sectorKeys.sort(Comparator.comparing(Sector::name));
+
+        for (var sectorKey : sectorKeys) {
+            var withoutItem = groupedWithoutItem.get(sectorKey);
+            if (withoutItem != null) {
+                withoutItem.sort(Comparator.comparingInt((LaunchpadData pad) -> pad.x).thenComparingInt(pad -> pad.y));
+
+                var coordinates = withoutItem.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
+                output.add("%s (%s)".formatted(sectorKey.name(), coordinates));
+            }
+
+            var byItem = groupedWithItem.get(sectorKey);
+            if (byItem == null) { continue; }
+
+            Seq<Item> items = byItem.keys().toSeq();
+            items.sort(Comparator.comparing(item -> item.localizedName));
+
+            for (var item : items) {
+                var pads = byItem.get(item);
+                pads.sort(Comparator.comparingInt((LaunchpadData pad) -> pad.x).thenComparingInt(pad -> pad.y));
+
+                var coordinates = pads.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
+
+                output.add("%s: %s (%s)".formatted(sectorKey.name(), item.localizedName, coordinates));
+            }
+        }
+
+        return output.toString("\n");
+    }
+
+    public String launchpads(String sectorName) {
+        return launchpads(findByName(sectorName));
+    }
+
+    public String launchpads() {
+        return launchpads((Sector)null);
     }
 
     public void dashboard() {

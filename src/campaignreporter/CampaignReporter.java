@@ -7,6 +7,7 @@ import mindustry.ctype.ContentType;
 import mindustry.ctype.UnlockableContent;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
+import mindustry.type.Planet;
 import mindustry.type.Sector;
 import mindustry.type.SectorPreset;
 import java.util.Comparator;
@@ -21,11 +22,20 @@ public class CampaignReporter {
 
     private static Sector findByName(String sectorName) {
         Objects.requireNonNull(sectorName);
+        if (sectorName.isEmpty() || sectorName.isBlank()) {
+            throw new IllegalArgumentException("Can't find sector with an empty or whitespace string");
+        }
 
-        // TODO this finds by internal name; handle also localized names
+        // internal name
         SectorPreset preset = Vars.content.getByName(ContentType.sector, sectorName);
-        if (preset == null) { throw new IllegalArgumentException("Unknown sector: " + sectorName); }
-        return preset.sector;
+        if (preset != null) { return preset.sector; }
+
+        // localized name
+        for (SectorPreset candidate : Vars.content.sectors()) {
+            if (candidate.localizedName.equalsIgnoreCase(sectorName)) { return candidate.sector; }
+        }
+
+        throw new IllegalArgumentException("Unknown sector: " + sectorName);
     }
 
     private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {

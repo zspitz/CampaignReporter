@@ -3,6 +3,7 @@ package campaignreporter;
 import java.util.Objects;
 import mindustry.type.Sector;
 
+@Deprecated
 public abstract class ResourceLocation<T> {
     final T resource;
     final Sector sector;

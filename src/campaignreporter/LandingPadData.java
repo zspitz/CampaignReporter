@@ -8,8 +8,8 @@ import mindustry.type.Item;
 import mindustry.type.Sector;
 import mindustry.world.blocks.campaign.LandingPad;
 
-public class LandingPadData extends Location {
-    public static final LandingPadData fromBuilding(Building building, Sector parentSector) {
+public class LandingpadData extends Location {
+    public static final LandingpadData fromBuilding(Building building, Sector parentSector) {
         if (!(building instanceof LandingPad.LandingPadBuild pad)) return null;
         if (pad.team != Vars.state.rules.defaultTeam) return null;
         if (pad.isFake()) return null;
@@ -29,14 +29,14 @@ public class LandingPadData extends Location {
             }
         }
 
-        return new LandingPadData(parentSector, pad.tileX(), pad.tileY(), pad.config, sources, rate);
+        return new LandingpadData(parentSector, pad.tileX(), pad.tileY(), pad.config, sources, rate);
     }
 
     final Item receivedItem;
     final Seq<Sector> sources;
     final float rate;
 
-    public LandingPadData(Sector parentSector, int x, int y, Item receivedItem, Seq<Sector> sources, float rate) {
+    public LandingpadData(Sector parentSector, int x, int y, Item receivedItem, Seq<Sector> sources, float rate) {
         super(parentSector, x, y);
         this.receivedItem = receivedItem;
         this.sources = new Seq<>(Objects.requireNonNull(sources, "sources"));

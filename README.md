@@ -32,7 +32,7 @@ The Gradle script automatically (on Windows, not on Steam) copies the desktop `.
 
 1. Go to the [Actions](https://github.com/zspitz/CampaignReporter/actions) page.
 2. Find the most recent workflow run.
-3. Under the **Artfiacts** section, download the `.jar` that works with both desktop and Android.
+3. Under the **Artifacts** section, download the `.jar` that works with both desktop and Android.
 
 <sub>(This plumbing comes from the [official JVM mod template](https://github.com/Anuken/MindustryJavaModTemplate/tree/master))</sub>
 
@@ -42,7 +42,9 @@ Open the in-game console and type any of the following:
 
 | Command | Description | Example |
 | -- | -- | -- |
-| `campaign.landingPads()` | Lists all the landing pads in all previously entered sectors | |
-| `campaign.landingPads("sector-name")` | Lists all the landing pads in a given sector | `campaign.landingPads("testingGrounds") |
+| `campaign.landingpads()` | Lists all the landing pads in all previously entered sectors | |
+| `campaign.landingpads("sector-name")` | Lists all the landing pads in a given sector | `campaign.landingPads("testingGrounds") |
+| `campaign.launchpads()` | Lists all the landing pads in all previously entered sectors | |
+| `campaign.launchpads("sector-name")` | Lists all the landing pads in a given sector | `campaign.landingPads("testingGrounds") |
 
 More to come.

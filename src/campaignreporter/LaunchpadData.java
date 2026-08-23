@@ -11,20 +11,18 @@ public class LaunchpadData extends Location {
         if (!(building instanceof LaunchPad.LaunchPadBuild pad)) return null;
         if (pad.team != Vars.state.rules.defaultTeam) return null;
 
-        return new LaunchpadData(parentSector, pad.tileX(), pad.tileY(), parentSector.info.destination,
-                                 pad.items.first(), pad.items.total(), pad.block.itemCapacity, pad.launchCounter);
+        return new LaunchpadData(parentSector, pad.tileX(), pad.tileY(), pad.items.first(), pad.items.total(),
+                                 pad.block.itemCapacity, pad.launchCounter);
     }
 
-    final Sector destination;
     final Item launchItem;
     final int itemCount;
     final int capacity;
     final float timeSinceLaunch; // in ticks = 1/60 second
 
-    public LaunchpadData(Sector parentSector, int x, int y, Sector destination, Item launchItem, int itemCount,
-                         int capacity, float timeSinceLaunch) {
+    public LaunchpadData(Sector parentSector, int x, int y, Item launchItem, int itemCount, int capacity,
+                         float timeSinceLaunch) {
         super(parentSector, x, y);
-        this.destination = destination;
         this.launchItem = launchItem;
         this.itemCount = itemCount;
         this.capacity = capacity;

@@ -8,10 +8,10 @@ import java.util.function.BiFunction;
 import arc.struct.Seq;
 import mindustry.core.World;
 import mindustry.gen.Building;
-import mindustry.gen.Groups;
 import mindustry.io.SaveIO;
 import mindustry.io.SaveVersion;
 import mindustry.type.Sector;
+import mindustry.world.Tile;
 import mindustry.Vars;
 
 public final class ScanPlanet {
@@ -42,23 +42,18 @@ public final class ScanPlanet {
         }
     }
 
-    // TODO
-    // public static <A> Seq<A> byTile(Sector sector, Function<Tile, A> scanner) {}
-
-    public static <A> Seq<A> byBuilding(BiFunction<Building, Sector, A> scanner) {
-        return byBuilding(null, scanner);
-    }
-
-    public static <A> Seq<A> byBuilding(Sector sector, BiFunction<Building, Sector, A> scanner) {
+    public static <A> Seq<A> byTile(Sector sector, BiFunction<Tile, Sector, A> scanner) {
         Objects.requireNonNull(scanner);
 
         var result = new Seq<A>();
         var currentSector = Vars.state.getSector();
 
         if (sector == null || sector == currentSector) {
-            Groups.build.each(build -> {
-                var data = scanner.apply(build, currentSector);
-                if (data == null) { return; }
+            Vars.world.tiles.eachTile(tile -> {
+                if (!tile.isCenter() || tile.build == null) return;
+
+                var data = scanner.apply(tile, currentSector);
+                if (data == null) return;
                 result.add(data);
             });
         }
@@ -103,11 +98,12 @@ public final class ScanPlanet {
                     saveVersion.readMap(new DataInputStream(new ByteArrayInputStream(mapData)), context);
 
                     // The save has now populated inspectionWorld with its buildings.
-                    isolatedWorld.tiles.each((x, y) -> {
-                        var tile = isolatedWorld.tile(x, y);
+                    // (per Copilot, we need to iterate over tiles becuase Groups.build might contain references to
+                    // other buildings)
+                    isolatedWorld.tiles.eachTile(tile -> {
                         if (!tile.isCenter()) return;
 
-                        var data = scanner.apply(tile.build, s);
+                        var data = scanner.apply(tile, s);
                         if (data == null) { return; }
                         result.add(data);
                     });
@@ -119,5 +115,17 @@ public final class ScanPlanet {
         }
 
         return result;
+    }
+
+    public static <A> Seq<A> byBuilding(BiFunction<Building, Sector, A> scanner) {
+        return byBuilding(null, scanner);
+    }
+
+    public static <A> Seq<A> byBuilding(Sector sector, BiFunction<Building, Sector, A> scanner) {
+        Objects.requireNonNull(scanner);
+        return byTile(sector, (tile, parentSector) -> {
+            if (!tile.isCenter() || tile.build == null) return null;
+            return scanner.apply(tile.build, parentSector);
+        });
     }
 }

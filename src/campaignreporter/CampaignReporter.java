@@ -9,6 +9,7 @@ import mindustry.type.Sector;
 import mindustry.type.SectorPreset;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 public class CampaignReporter {
@@ -34,6 +35,10 @@ public class CampaignReporter {
 
         throw new IllegalArgumentException("Unknown sector: " + sectorName);
     }
+
+    // private ObjectMap<Sector, ObjectMap<Resource, SectorResouceGroup>> getSectorResourceGroups(Sector sector) {
+
+    // }
 
     // private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {
     //     if (!(content instanceof Item) && !(content instanceof Liquid)) {
@@ -203,88 +208,65 @@ public class CampaignReporter {
                                                              TriFunction<Sector, Item, Seq<T>, String> formatter) {
         if (data.isEmpty()) { return ""; }
 
-        ObjectMap<Sector, ObjectMap<Item, Seq<T>>> groupedWithItem = new ObjectMap<>();
-        ObjectMap<Sector, Seq<T>> groupedWithoutItem = new ObjectMap<>();
+        ObjectMap<Sector, ObjectMap<Resource, Seq<T>>> bySector = new ObjectMap<>();
 
         for (var element : data) {
             var sector = element.sector;
-            var item = itemGetter.apply(element);
+            var resource = Optional.ofNullable(itemGetter.apply(element)).map(Resource::of).orElse(Resource.NONE);
 
-            if (item == null) {
-                var group = groupedWithoutItem.get(sector);
-                if (group == null) {
-                    group = new Seq<>();
-                    groupedWithoutItem.put(sector, group);
-                }
-                group.add(element);
-                continue;
+            var byResource = bySector.get(sector);
+            if (byResource == null) {
+                byResource = new ObjectMap<>();
+                bySector.put(sector, byResource);
             }
 
-            var byItem = groupedWithItem.get(sector);
-            if (byItem == null) {
-                byItem = new ObjectMap<>();
-                groupedWithItem.put(sector, byItem);
-            }
-
-            var group = byItem.get(item);
+            var group = byResource.get(resource);
             if (group == null) {
                 group = new Seq<>();
-                byItem.put(item, group);
+                byResource.put(resource, group);
             }
+
             group.add(element);
         }
 
-        Seq<Sector> sectors = groupedWithItem.keys().toSeq();
-        for (var sector : groupedWithoutItem.keys()) { sectors.addUnique(sector); }
-
+        Seq<Sector> sectors = bySector.keys().toSeq();
         sectors.sort(Comparator.comparing(Sector::name));
 
         Seq<String> output = new Seq<>();
 
         for (var sector : sectors) {
-            var withoutItem = groupedWithoutItem.get(sector);
-            if (withoutItem != null) {
-                withoutItem.sort(
-                    Comparator.comparingInt((T element) -> element.x).thenComparingInt(element -> element.y));
+            var byResource = bySector.get(sector);
+            Seq<Resource> resources = byResource.keys().toSeq();
+            resources.sort(Comparator.comparing(Resource::localizedName));
 
-                output.add(formatter.apply(sector, null, withoutItem));
-            }
-
-            var byItem = groupedWithItem.get(sector);
-            if (byItem == null) { continue; }
-
-            Seq<Item> items = byItem.keys().toSeq();
-            items.sort(Comparator.comparing(item -> item.localizedName));
-
-            for (var item : items) {
-                var group = byItem.get(item);
-
+            for (var resource : resources) {
+                var group = byResource.get(resource);
                 group.sort(Comparator.comparingInt((T element) -> element.x).thenComparingInt(element -> element.y));
 
-                output.add(formatter.apply(sector, item, group));
+                // .item() returns null for Resource.NONE
+                output.add(formatter.apply(sector, resource.item(), group));
             }
         }
 
         return output.toString("\n");
     }
 
-    private Seq<LandingpadData> getLandingPads(Sector sector) {
-        return ScanPlanet.byBuilding(sector, LandingpadData::fromBuilding);
-    }
-
     public String landingpads(Sector sector) {
-        var landingPads = getLandingPads(sector);
+        var landingPads = ScanPlanet.byBuilding(sector, LandingpadData::fromBuilding);
         if (landingPads.isEmpty()) { return "No landing pads."; }
 
         return groupBySectorAndItem(landingPads, pad -> pad.receivedItem, (sectorKey, item, pads) -> {
             var coordinates = pads.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
 
+            // if no item:
+            // sector (x1,y1; x2,y2)
             if (item == null) { return "%s (%s)".formatted(sectorKey.name(), coordinates); }
 
             var first = pads.first();
             var sources = first.sources.isEmpty() ? "" : " <- " + first.sources.toString(", ", source -> source.name());
             var rate = first.rate > 0 ? " @ %.0f/m".formatted(first.rate) : "";
 
+            // sector: item @ rate (x1,y1; x2,y2) source1, source2
             return "%s: %s%s (%s)%s".formatted(sectorKey.name(), item.localizedName, rate, coordinates, sources);
         });
     }
@@ -297,18 +279,14 @@ public class CampaignReporter {
         return landingpads((Sector)null);
     }
 
-    private Seq<LaunchpadData> getLaunchpads(Sector sector) {
-        return ScanPlanet.byBuilding(sector, LaunchpadData::fromBuilding);
-    }
-
     public String launchpads(Sector sector) {
-        var launchpads = getLaunchpads(sector);
+        var launchpads = ScanPlanet.byBuilding(sector, LaunchpadData::fromBuilding);
         if (launchpads.isEmpty()) { return "No launch pads."; }
 
         return groupBySectorAndItem(launchpads, pad -> pad.launchItem, (sectorKey, item, pads) -> {
             var dest = sectorKey.info.destination != null ? sectorKey.info.destination.name() : "(sun)";
 
-            // (if no item)?
+            // (if no item):
             // source -> dest: 0% z seconds
             if (item == null) {
                 var coordinates =

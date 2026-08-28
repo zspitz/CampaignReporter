@@ -1,6 +1,8 @@
 package campaignreporter;
 
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
 
@@ -8,11 +10,19 @@ public record Resource(Item item, Liquid liquid) {
     public static final Resource NONE = new Resource(null, null);
 
     public static Resource of(Item item) {
-        return new Resource(Objects.requireNonNull(item), null);
+        return Resource.of(Objects.requireNonNull(item), null);
+    }
+    public static Resource ofOrNone(Item item) {
+        if (item == null) { return Resource.NONE; }
+        return new Resource(item, null);
     }
 
     public static Resource of(Liquid liquid) {
         return new Resource(null, Objects.requireNonNull(liquid));
+    }
+    public static Resource ofOrNone(Liquid liquid) {
+        if (liquid == null) { return Resource.NONE; }
+        return new Resource(null, liquid);
     }
 
     public static Resource of(Item item, Liquid liquid) {
@@ -29,6 +39,13 @@ public record Resource(Item item, Liquid liquid) {
     }
 
     public String localizedName() {
-        return item != null ? item.localizedName : liquid != null ? liquid.localizedName : "(NONE)";
+        return match(item -> item.localizedName, liquid -> liquid.localizedName, () -> "(NONE)");
+    }
+
+    public <T> T match(Function<Item, T> ifItem, Function<Liquid, T> ifLiquid, Supplier<T> defaultVal) {
+        if (item != null && ifItem != null) { return ifItem.apply(item); }
+        if (liquid != null && ifLiquid != null) { return ifLiquid.apply(liquid); }
+        if (defaultVal != null) { return defaultVal.get(); }
+        return null;
     }
 }

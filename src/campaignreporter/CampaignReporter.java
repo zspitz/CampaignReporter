@@ -1,15 +1,23 @@
 package campaignreporter;
 
 import arc.struct.ObjectMap;
+import arc.struct.ObjectSet;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
 import mindustry.type.Item;
+import mindustry.type.Liquid;
 import mindustry.type.Sector;
 import mindustry.type.SectorPreset;
+import mindustry.world.Tile;
+import mindustry.world.blocks.campaign.LaunchPad.LaunchPadBuild;
+import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+import mindustry.world.blocks.storage.StorageBlock.StorageBuild;
+
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 public class CampaignReporter {
@@ -36,9 +44,107 @@ public class CampaignReporter {
         throw new IllegalArgumentException("Unknown sector: " + sectorName);
     }
 
-    // private ObjectMap<Sector, ObjectMap<Resource, SectorResouceGroup>> getSectorResourceGroups(Sector sector) {
+    private static final int[][] adjacentDeltas = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
 
-    // }
+    // TODO consider separating the sector iteration from the tile iteration
+    private ObjectMap<Sector, ObjectMap<Resource, SectorResourceGroup>> getSectorResourceGroups(Sector sector) {
+        ObjectMap<Sector, ObjectMap<Resource, SectorResourceGroup>> bySector = new ObjectMap<>();
+
+        Vars.state.getPlanet().sectors.forEach(s -> {
+            if (sector != null & s != sector) { return; }
+
+            // TODO does it make more sense to have the tile as the key of the outer ObjectMap?
+            ObjectMap<Resource, ObjectMap<Tile, Patch>> visited = new ObjectMap<>();
+
+            ObjectSet<Tile> covered = new ObjectSet<>();
+            ScanPlanet.forEachBuilding(s, (build, parentSector) -> {
+                build.block.iterateTaken(build.tileX(), build.tileY(), (x, y) -> {
+                    var tile = Vars.world.tile(x, y);
+                    if (tile != null) { covered.add(tile); }
+                });
+            });
+
+            ScanPlanet.forEachTile(s, (tile, parentSector) -> {
+                var byResource = Util.getOrPut(bySector, parentSector, ObjectMap::new);
+
+                Function<Resource, SectorResourceGroup> resourceToGroup = resource
+                    -> Util.getOrPut(byResource, resource, () -> new SectorResourceGroup(parentSector, resource));
+                Function<Item, SectorResourceGroup> itemToGroup =
+                    item -> resourceToGroup.apply(Resource.ofOrNone(item));
+                Function<Liquid, SectorResourceGroup> liquidToGroup =
+                    liquid -> resourceToGroup.apply(Resource.ofOrNone(liquid));
+
+                Consumer<Resource> parseResourcePatch = resource -> {
+                    if (resource == Resource.NONE) { return; }
+
+                    var visitedByResource = Util.getOrPut(visited, resource, ObjectMap::new);
+                    if (visitedByResource.containsKey(tile)) { return; }
+
+                    var patch = new Patch(parentSector, tile.x, tile.y, resource);
+                    var queue = new Seq<Tile>();
+                    queue.add(tile);
+
+                    while (!queue.isEmpty()) {
+                        var current = queue.pop();
+                        if (visitedByResource.containsKey(current)) { continue; }
+
+                        boolean matches = resource.match(item
+                                                         -> current.drop() == item,
+                                                         liquid -> current.floor().liquidDrop == liquid, () -> false);
+
+                        visitedByResource.put(current, matches ? patch : null);
+
+                        if (!matches) { continue; }
+
+                        patch.tileCount++;
+
+                        for (var direction : adjacentDeltas) {
+                            var adjacent = current.nearby(direction[0], direction[1]);
+                            if (adjacent != null && !visitedByResource.containsKey(adjacent)) { queue.add(adjacent); }
+                        }
+
+                        if (!covered.contains(current)) { patch.uncoveredTileCount++; }
+                    }
+
+                    resourceToGroup.apply(resource).patches.add(patch);
+                };
+
+                var build = tile.build;
+                if (tile.isCenter() && build != null && build.team == Vars.state.rules.defaultTeam) {
+                    // how much launchable in this tile? Single resource
+                    if (build instanceof LaunchPadBuild pad && pad.items.total() > 0) {
+                        var item = pad.items.first();
+                        var group = itemToGroup.apply(item);
+                        group.launchable.add(new Launchable(parentSector, tile.x, tile.y, item, pad.block.itemCapacity,
+                                                            pad.items.total(), pad.launchCounter));
+                    }
+
+                    if (build.items != null && (build instanceof CoreBuild || build instanceof StorageBuild)) {
+                        var core = build instanceof CoreBuild core1        ? core1
+                                   : build instanceof StorageBuild storage ? storage.linkedCore
+                                                                           : null;
+                        build.items.each((item, amount) -> {
+                            if (amount <= 0) { return; }
+                            var group = itemToGroup.apply(item);
+                            if (core != null) {
+                                if (group.core == null) {
+                                    group.core = new Stored(parentSector, core.tileX(), core.tileY(), item);
+                                }
+                                group.core.amount += amount;
+                            } else {
+                                group.stored.add(new Stored(parentSector, tile.x, tile.y, item, amount));
+                            }
+                        });
+                    }
+                }
+
+                parseResourcePatch.accept(Resource.ofOrNone(tile.drop()));
+                parseResourcePatch.accept(Resource.ofOrNone(tile.floor().liquidDrop));
+            });
+        });
+
+        return bySector;
+    }
 
     // private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {
     //     if (!(content instanceof Item) && !(content instanceof Liquid)) {
@@ -204,8 +310,10 @@ public class CampaignReporter {
     //     throw new IllegalArgumentException("Unknown item or liquid: " + name);
     // }
 
-    private <T extends Location> String groupBySectorAndItem(Seq<T> data, Function<T, Item> itemGetter,
-                                                             TriFunction<Sector, Item, Seq<T>, String> formatter) {
+    // note that this could be trivially extended via overloads to groupings of liquid, or groupings of resources
+    // I have no current use case for doing so.
+    private <T extends Location> String formattedSectorItemGroups(Seq<T> data, Function<T, Item> itemGetter,
+                                                                  TriFunction<Sector, Item, Seq<T>, String> formatter) {
         if (data.isEmpty()) { return ""; }
 
         ObjectMap<Sector, ObjectMap<Resource, Seq<T>>> bySector = new ObjectMap<>();
@@ -252,10 +360,10 @@ public class CampaignReporter {
     }
 
     public String landingpads(Sector sector) {
-        var landingPads = ScanPlanet.byBuilding(sector, LandingpadData::fromBuilding);
+        var landingPads = ScanPlanet.scanBuildings(sector, LandingpadData::fromBuilding);
         if (landingPads.isEmpty()) { return "No landing pads."; }
 
-        return groupBySectorAndItem(landingPads, pad -> pad.receivedItem, (sectorKey, item, pads) -> {
+        return formattedSectorItemGroups(landingPads, pad -> pad.receivedItem, (sectorKey, item, pads) -> {
             var coordinates = pads.toString("; ", pad -> "%d,%d".formatted(pad.x, pad.y));
 
             // if no item:
@@ -280,10 +388,10 @@ public class CampaignReporter {
     }
 
     public String launchpads(Sector sector) {
-        var launchpads = ScanPlanet.byBuilding(sector, LaunchpadData::fromBuilding);
+        var launchpads = ScanPlanet.scanBuildings(sector, LaunchpadData::fromBuilding);
         if (launchpads.isEmpty()) { return "No launch pads."; }
 
-        return groupBySectorAndItem(launchpads, pad -> pad.launchItem, (sectorKey, item, pads) -> {
+        return formattedSectorItemGroups(launchpads, pad -> pad.launchItem, (sectorKey, item, pads) -> {
             var dest = sectorKey.info.destination != null ? sectorKey.info.destination.name() : "(sun)";
 
             // (if no item):

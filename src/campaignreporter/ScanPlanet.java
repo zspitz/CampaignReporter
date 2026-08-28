@@ -43,8 +43,8 @@ public final class ScanPlanet {
         }
     }
 
-    public static void forEachTile(Sector targetSector, BiConsumer<Tile, Sector> scanner) {
-        Objects.requireNonNull(scanner);
+    public static void forEachTile(Sector targetSector, BiConsumer<Tile, Sector> consumer) {
+        Objects.requireNonNull(consumer);
 
         var currentSector = Vars.state.getSector();
 
@@ -52,7 +52,7 @@ public final class ScanPlanet {
             Vars.world.tiles.eachTile(tile -> {
                 if (!tile.isCenter() || tile.build == null) return;
 
-                scanner.accept(tile, currentSector);
+                consumer.accept(tile, currentSector);
             });
         }
 
@@ -98,7 +98,7 @@ public final class ScanPlanet {
                     isolatedWorld.tiles.eachTile(tile -> {
                         if (!tile.isCenter()) return;
 
-                        scanner.accept(tile, s);
+                        consumer.accept(tile, s);
                     });
 
                 } catch (IOException e) {
@@ -108,25 +108,36 @@ public final class ScanPlanet {
         }
     }
 
-    public static <A> Seq<A> byTile(Sector targetSector, BiFunction<Tile, Sector, A> scanner) {
+    public static <A> Seq<A> scanTiles(Sector targetSector, BiFunction<Tile, Sector, A> scanner) {
         Objects.requireNonNull(scanner);
         var result = new Seq<A>();
-        forEachTile(targetSector, (tile, sector) -> {
-            var data = scanner.apply(tile, sector);
+        forEachTile(targetSector, (tile, parentSector) -> {
+            var data = scanner.apply(tile, parentSector);
             if (data != null) { result.add(data); }
         });
         return result;
     }
 
-    public static <A> Seq<A> byBuilding(BiFunction<Building, Sector, A> scanner) {
-        return byBuilding(null, scanner);
+    public static void forEachBuilding(Sector targetSector, BiConsumer<Building, Sector> consumer) {
+        Objects.requireNonNull(consumer);
+        // TODO iterate over buldings directly, not via tiles
+        forEachTile(targetSector, (tile, parentSector) -> {
+            if (!tile.isCenter() || tile.build == null) return;
+            consumer.accept(tile.build, parentSector);
+        });
     }
 
-    public static <A> Seq<A> byBuilding(Sector sector, BiFunction<Building, Sector, A> scanner) {
+    public static <A> Seq<A> scanBuildings(BiFunction<Building, Sector, A> scanner) {
+        return scanBuildings(null, scanner);
+    }
+
+    public static <A> Seq<A> scanBuildings(Sector targetSector, BiFunction<Building, Sector, A> scanner) {
         Objects.requireNonNull(scanner);
-        return byTile(sector, (tile, parentSector) -> {
-            if (!tile.isCenter() || tile.build == null) return null;
-            return scanner.apply(tile.build, parentSector);
+        var result = new Seq<A>();
+        forEachBuilding(targetSector, (build, parentSector) -> {
+            var data = scanner.apply(build, targetSector);
+            if (data != null) { result.add(data); }
         });
+        return result;
     }
 }

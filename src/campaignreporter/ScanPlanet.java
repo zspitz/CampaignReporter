@@ -43,18 +43,13 @@ public final class ScanPlanet {
         }
     }
 
-    public static void forEachTile(Sector targetSector, BiConsumer<Tile, Sector> consumer) {
+    // abstracts away the difference between the current sector and other saved sectors
+    // also handles the logic of single-sector vs null (for all sectors) when passed into the target sector
+    private static void forEachSector(Sector targetSector, BiConsumer<Sector, World> consumer) {
         Objects.requireNonNull(consumer);
 
         var currentSector = Vars.state.getSector();
-
-        if (targetSector == null || targetSector == currentSector) {
-            Vars.world.tiles.eachTile(tile -> {
-                if (!tile.isCenter() || tile.build == null) return;
-
-                consumer.accept(tile, currentSector);
-            });
-        }
+        if (targetSector == null || targetSector == currentSector) { consumer.accept(targetSector, Vars.world); }
 
         if (targetSector == null || targetSector != currentSector) {
             var savedSectors = targetSector == null ? currentSector.planet.sectors : Seq.with(targetSector);
@@ -95,12 +90,7 @@ public final class ScanPlanet {
 
                     saveVersion.readMap(new DataInputStream(new ByteArrayInputStream(mapData)), context);
 
-                    isolatedWorld.tiles.eachTile(tile -> {
-                        if (!tile.isCenter()) return;
-
-                        consumer.accept(tile, s);
-                    });
-
+                    consumer.accept(s, isolatedWorld);
                 } catch (IOException e) {
                     throw new RuntimeException("Failed to inspect sector save: " + s, e);
                 } finally { Vars.world = realWorld; }
@@ -108,21 +98,16 @@ public final class ScanPlanet {
         }
     }
 
-    public static <A> Seq<A> scanTiles(Sector targetSector, BiFunction<Tile, Sector, A> scanner) {
-        Objects.requireNonNull(scanner);
-        var result = new Seq<A>();
-        forEachTile(targetSector, (tile, parentSector) -> {
-            var data = scanner.apply(tile, parentSector);
-            if (data != null) { result.add(data); }
-        });
-        return result;
+    public static void forEachTile(Sector targetSector, BiConsumer<Tile, Sector> consumer) {
+        Objects.requireNonNull(consumer);
+        forEachSector(targetSector,
+                      (sector, world) -> { world.tiles.forEach(tile -> { consumer.accept(tile, sector); }); });
     }
 
     public static void forEachBuilding(Sector targetSector, BiConsumer<Building, Sector> consumer) {
         Objects.requireNonNull(consumer);
-        // TODO iterate over buldings directly, not via tiles
         forEachTile(targetSector, (tile, parentSector) -> {
-            if (!tile.isCenter() || tile.build == null) return;
+            if (!tile.isCenter() || tile.build == null) { return; }
             consumer.accept(tile.build, parentSector);
         });
     }

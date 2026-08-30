@@ -6,7 +6,7 @@ import java.util.function.Supplier;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
 
-public record Resource(Item item, Liquid liquid) {
+public final class Resource {
     public static final Resource NONE = new Resource(null, null);
 
     public static Resource of(Item item) {
@@ -32,10 +32,15 @@ public record Resource(Item item, Liquid liquid) {
         return new Resource(item, liquid);
     }
 
-    public Resource {
+    public final Item item;
+    public final Liquid liquid;
+
+    private Resource(Item item, Liquid liquid) {
         if (item != null && liquid != null) {
             throw new IllegalArgumentException("Resource cannot contain both Item and Liquid");
         }
+        this.item = item;
+        this.liquid = liquid;
     }
 
     public String localizedName() {

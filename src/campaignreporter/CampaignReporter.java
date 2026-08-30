@@ -352,7 +352,7 @@ public class CampaignReporter {
                 group.sort(Comparator.comparingInt((T element) -> element.x).thenComparingInt(element -> element.y));
 
                 // .item() returns null for Resource.NONE
-                output.add(formatter.apply(sector, resource.item(), group));
+                output.add(formatter.apply(sector, resource.item, group));
             }
         }
 

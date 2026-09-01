@@ -45,11 +45,11 @@ public final class ScanPlanet {
 
     // abstracts away the difference between the current sector and other saved sectors
     // also handles the logic of single-sector vs null (for all sectors) when passed into the target sector
-    private static void forEachSector(Sector targetSector, BiConsumer<Sector, World> consumer) {
+    public static void forEachSector(Sector targetSector, BiConsumer<Sector, World> consumer) {
         Objects.requireNonNull(consumer);
 
         var currentSector = Vars.state.getSector();
-        if (targetSector == null || targetSector == currentSector) { consumer.accept(targetSector, Vars.world); }
+        if (targetSector == null || targetSector == currentSector) { consumer.accept(currentSector, Vars.world); }
 
         if (targetSector == null || targetSector != currentSector) {
             var savedSectors = targetSector == null ? currentSector.planet.sectors : Seq.with(targetSector);
@@ -120,7 +120,7 @@ public final class ScanPlanet {
         Objects.requireNonNull(scanner);
         var result = new Seq<A>();
         forEachBuilding(targetSector, (build, parentSector) -> {
-            var data = scanner.apply(build, targetSector);
+            var data = scanner.apply(build, parentSector);
             if (data != null) { result.add(data); }
         });
         return result;

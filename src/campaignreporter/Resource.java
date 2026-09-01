@@ -53,4 +53,17 @@ public final class Resource {
         if (defaultVal != null) { return defaultVal.get(); }
         return null;
     }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (!(obj instanceof Resource other)) return false;
+
+        return item == other.item && liquid == other.liquid;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(item, liquid);
+    }
 }

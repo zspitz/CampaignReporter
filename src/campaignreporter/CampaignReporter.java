@@ -1,7 +1,8 @@
 package campaignreporter;
 
+import arc.math.geom.Point2;
+import arc.struct.IntSet;
 import arc.struct.ObjectMap;
-import arc.struct.ObjectSet;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
@@ -13,19 +14,12 @@ import mindustry.world.Tile;
 import mindustry.world.blocks.campaign.LaunchPad.LaunchPadBuild;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 import mindustry.world.blocks.storage.StorageBlock.StorageBuild;
-
 import java.util.Comparator;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 public class CampaignReporter {
-    // private static void trimBuilderEOL(StringBuilder builder) {
-    //     if (builder.length() == 0) { return; }
-    //     builder.setLength(builder.length() - 1);
-    // }
-
     private static Sector findByName(String sectorName) {
         Objects.requireNonNull(sectorName);
         if (sectorName.isEmpty() || sectorName.isBlank()) {
@@ -44,27 +38,34 @@ public class CampaignReporter {
         throw new IllegalArgumentException("Unknown sector: " + sectorName);
     }
 
+    private static String formatAmount(int amount) {
+        return amount >= 1000 ? "%dK".formatted(amount / 1000) : "%d".formatted(amount);
+    }
+    private static String formatAmount(String prefix, int amount) {
+        return amount >= 1000 ? "%s: %dK".formatted(prefix, amount / 1000) : "%s: %d".formatted(prefix, amount);
+    }
+
     private static final int[][] adjacentDeltas = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
 
-    // TODO consider separating the sector iteration from the tile iteration
     private ObjectMap<Sector, ObjectMap<Resource, SectorResourceGroup>> getSectorResourceGroups(Sector sector) {
         ObjectMap<Sector, ObjectMap<Resource, SectorResourceGroup>> bySector = new ObjectMap<>();
 
-        Vars.state.getPlanet().sectors.forEach(s -> {
-            if (sector != null & s != sector) { return; }
-
-            // TODO does it make more sense to have the tile as the key of the outer ObjectMap?
+        ScanPlanet.forEachSector(sector, (parentSector, world) -> {
             ObjectMap<Resource, ObjectMap<Tile, Patch>> visited = new ObjectMap<>();
 
-            ObjectSet<Tile> covered = new ObjectSet<>();
-            ScanPlanet.forEachBuilding(s, (build, parentSector) -> {
+            IntSet covered = new IntSet();
+
+            // generally, forEachBuilding could iterate over the buildings in all sectors
+            // but not here, because the sector interation is controlled by the forEachSector call at the beginning
+            // thus parentSector and _parentSector refer to the same sector
+            ScanPlanet.forEachBuilding(parentSector, (build, _parentSector) -> {
                 build.block.iterateTaken(build.tileX(), build.tileY(), (x, y) -> {
-                    var tile = Vars.world.tile(x, y);
-                    if (tile != null) { covered.add(tile); }
+                    if (Vars.world.tile(x, y) != null) { covered.add(Point2.pack(x, y)); }
                 });
             });
 
-            ScanPlanet.forEachTile(s, (tile, parentSector) -> {
+            // see the above note before the call to forEachBuilding
+            ScanPlanet.forEachTile(parentSector, (tile, _parentSector) -> {
                 var byResource = Util.getOrPut(bySector, parentSector, ObjectMap::new);
 
                 Function<Resource, SectorResourceGroup> resourceToGroup = resource
@@ -96,14 +97,14 @@ public class CampaignReporter {
 
                         if (!matches) { continue; }
 
-                        patch.tileCount++;
+                        patch.tileCount += 1;
 
                         for (var direction : adjacentDeltas) {
                             var adjacent = current.nearby(direction[0], direction[1]);
                             if (adjacent != null && !visitedByResource.containsKey(adjacent)) { queue.add(adjacent); }
                         }
 
-                        if (!covered.contains(current)) { patch.uncoveredTileCount++; }
+                        if (!covered.contains(Point2.pack(current.x, current.y))) { patch.uncoveredTileCount++; }
                     }
 
                     resourceToGroup.apply(resource).patches.add(patch);
@@ -119,22 +120,23 @@ public class CampaignReporter {
                                                             pad.items.total(), pad.launchCounter));
                     }
 
-                    if (build.items != null && (build instanceof CoreBuild || build instanceof StorageBuild)) {
-                        var core = build instanceof CoreBuild core1        ? core1
-                                   : build instanceof StorageBuild storage ? storage.linkedCore
-                                                                           : null;
-                        build.items.each((item, amount) -> {
-                            if (amount <= 0) { return; }
-                            var group = itemToGroup.apply(item);
-                            if (core != null) {
-                                if (group.core == null) {
-                                    group.core = new Stored(parentSector, core.tileX(), core.tileY(), item);
+                    if (build.items != null) {
+                        var isCore = build instanceof CoreBuild;
+                        var isSeparateStorage = build instanceof StorageBuild storage && storage.linkedCore == null;
+                        if (isCore || isSeparateStorage) {
+                            build.items.each((item, amount) -> {
+                                if (amount <= 0) { return; }
+                                var group = itemToGroup.apply(item);
+                                if (isCore) {
+                                    if (group.core == null) {
+                                        group.core = new Stored(parentSector, build.tileX(), build.tileY(), item);
+                                    }
+                                    group.core.amount += amount;
+                                } else {
+                                    group.stored.add(new Stored(parentSector, tile.x, tile.y, item, amount));
                                 }
-                                group.core.amount += amount;
-                            } else {
-                                group.stored.add(new Stored(parentSector, tile.x, tile.y, item, amount));
-                            }
-                        });
+                            });
+                        }
                     }
                 }
 
@@ -146,172 +148,62 @@ public class CampaignReporter {
         return bySector;
     }
 
-    // private Seq<ResourceLocation<?>> getResourceLocations(UnlockableContent content, Sector sector) {
-    //     if (!(content instanceof Item) && !(content instanceof Liquid)) {
-    //         throw new IllegalArgumentException("Resource must be an Item or Liquid");
-    //     }
+    private String formatSectorResourceGroups(ObjectMap<Sector, ObjectMap<Resource, SectorResourceGroup>> groups) {
+        Seq<SectorResourceGroup> values = new Seq<>();
 
-    //     // TODO complete implementation
-    //     // TODO handle other sectors from game saves
-    //     // TODO Tiles has an internal puddles array, useful for finding water locations?
+        for (ObjectMap<Resource, SectorResourceGroup> resources : groups.values()) {
+            values.addAll(resources.values());
+        }
 
-    //     // A sector can only be inspected directly when it is the currently
-    //     // loaded world. Vars.world contains the currently loaded sector.
-    //     Sector current = Vars.state.getSector();
+        values.sort(Comparator.comparing((SectorResourceGroup g) -> g.sector.name())
+                        .thenComparing(g -> g.resource.localizedName()));
 
-    //     if (current == null) { throw new IllegalStateException("No sector is currently loaded"); }
+        return values.toString("\n", group -> {
+            Seq<String> parts = new Seq<>();
 
-    //     if (sector != null && sector != current) {
-    //         throw new IllegalArgumentException("The requested sector is not currently loaded");
-    //     }
+            if (!group.launchable.isEmpty()) {
+                // TODO proper formatting of launch rate
+                int launchable = group.launchable.reduce(0, (a, prev) -> prev + a.count);
+                parts.add(formatAmount("L", launchable));
+            }
 
-    //     Sector target = current;
-    //     Seq<ResourceLocation<?>> result = new Seq<>();
+            if (group.core != null) { parts.add(formatAmount("C", group.core.amount)); }
 
-    //     // if (content instanceof Item item) {
-    //     //     // --- Cores and launch pads ---
+            if (!group.stored.isEmpty()) {
+                int stored = group.stored.reduce(0, (a, prev) -> prev + a.amount);
+                parts.add(formatAmount("S", stored));
+            }
 
-    //     //     for (CoreBuild core : Vars.state.teams().get(Vars.state.rules().defaultTeam).cores) {
-    //     //         float amount = core.items.get(item);
+            if (!group.patches.isEmpty()) {
+                int availableTiles = group.patches.reduce(0, (a, prev) -> prev + a.uncoveredTileCount);
+                int totalTiles = group.patches.reduce(0, (a, prev) -> prev + a.tileCount);
+                if (totalTiles > 0) {
+                    parts.add("TC: %s/%s".formatted(formatAmount(availableTiles), formatAmount(totalTiles)));
+                }
+            }
 
-    //     //         if (amount > 0) {
-    //     //             result.add(new CollectedItemLocation(item, target, core.tileX(), core.tileY(),
-    //     //             ResourceStatus.CORE,
-    //     //                                                  amount));
-    //     //         }
-    //     //     }
+            return "%s @ %s -- %s".formatted(group.resource.localizedName(), group.sector.name(), parts.toString("; "));
+        });
+    }
 
-    //     //     // --- Other buildings that can contain the item ---
-    //     //     //
-    //     //     // Launch pads are buildings, so inspect them separately rather
-    //     //     // than treating every ItemModule as a resource location.
+    public String resources(Sector sector) {
+        var groups = getSectorResourceGroups(sector);
+        return "L = launchable, C = core, S = stored, TC = available/total tiles\n\n" +
+            formatSectorResourceGroups(groups);
+    }
 
-    //     //     for (Building build : Vars.state.teams().get(Vars.state.rules().defaultTeam).buildings) {
-    //     //         if (build instanceof LaunchPad.LaunchPadBuild pad) {
-    //     //             float amount = pad.items.get(item);
+    public String resources(String sectorName) {
+        return resources(findByName(sectorName));
+    }
 
-    //     //             if (amount > 0) {
-    //     //                 result.add(new CollectedItemLocation(item, target, pad.tileX(), pad.tileY(),
-    //     //                                                      ResourceStatus.LAUNCH_PAD, amount));
-    //     //             }
-    //     //         }
-    //     //     }
-
-    //     //     // --- Uncollected ore ---
-
-    //     //     for (int x = 0; x < Vars.world.width(); x++) {
-    //     //         for (int y = 0; y < Vars.world.height(); y++) {
-    //     //             Tile tile = Vars.world.tile(x, y);
-
-    //     //             if (tile == null) continue;
-
-    //     //             if (tile.drop() == item) { result.add(new UncollectedItemLocation(item, target, x, y, 1)); }
-    //     //         }
-    //     //     }
-
-    //     // } else {
-    //     //     Liquid liquid = (Liquid)content;
-
-    //     //     // --- Pumpable liquid ---
-
-    //     //     for (int x = 0; x < Vars.world.width(); x++) {
-    //     //         for (int y = 0; y < Vars.world.height(); y++) {
-    //     //             Tile tile = Vars.world.tile(x, y);
-
-    //     //             if (tile == null) continue;
-
-    //     //             if (tile.floor().liquidDrop == liquid) { result.add(new LiquidLocation(liquid, target, x, y,
-    //     1));
-    //     //             }
-    //     //         }
-    //     //     }
-    //     // }
-
-    //     return result;
-    // }
-
-    // formatting method for outputting to console
-    // String formattedLocations(UnlockableContent content, Sector sector) {
-    //     var locations = getResourceLocations(content, sector);
-    //     if (locations.isEmpty()) { return "No locations found."; }
-
-    //     var firstSector = locations.first().sector;
-    //     boolean singleSector = sector != null || locations.find(location -> location.sector != firstSector) == null;
-
-    //     var builder = new StringBuilder();
-
-    //     if (singleSector) {
-    //         // TODO location.amount means different things:
-    //         //  - for collected items, it's the amount in launchpad or core
-    //         //  - for uncollected items, it's the number of tiles
-    //         return locations.toString(
-    //             "\n",
-    //             location
-    //             -> "%d, %d : %s, %d".formatted(location.x, location.y, location.statusText(), location.amount));
-    //     }
-
-    //     var bySector = new ObjectMap<Sector, Seq<ResourceLocation<?>>>();
-
-    //     for (var location : locations) {
-    //         var group = bySector.get(location.sector);
-
-    //         if (group == null) {
-    //             group = new Seq<>();
-    //             bySector.put(location.sector, group);
-    //         }
-
-    //         group.add(location);
-    //     }
-
-    //     builder.append("%-30s %12s %12s %16s%n".formatted("Sector", "Launchable", "Core", "Unprocessed"));
-
-    //     for (var entry : bySector) {
-    //         var locationSector = entry.key;
-    //         var group = entry.value;
-
-    //         int launchable = 0;
-    //         int core = 0;
-    //         int uncollected = 0;
-
-    //         // TODO what about in vaults/containers or liquid containers/tanks?
-    //         for (var location : group) {
-    //             if (!(location instanceof CollectedItemLocation collected)) {
-    //                 uncollected += location.amount;
-    //             } else if (collected.status == ResourceStatus.LAUNCH_PAD) {
-    //                 launchable += collected.amount;
-    //             } else if (collected.status == ResourceStatus.CORE) {
-    //                 core += collected.amount;
-    //             }
-    //         }
-
-    //         builder.append("%-30s %12d %12d %16d%n".formatted(locationSector.name(), launchable, core, uncollected));
-    //     }
-
-    //     trimBuilderEOL(builder);
-    //     return builder.toString();
-    // }
-
-    // the whereis overloads return string values; they are intended for use in the
-    // console
-    // public String whereis(Item item, Sector sector) {
-    //     return formattedLocations(item, sector);
-    // }
-
-    // public String whereis(Liquid liquid, Sector sector) {
-    //     return formattedLocations(liquid, sector);
-    // }
-
-    // public String whereis(String name, Sector sector) {
-    //     // TODO this finds by internal name; handle also localized names
-    //     Item item = Vars.content.getByName(ContentType.item, name);
-    //     if (item != null) { return whereis(item, sector); }
-    //     Liquid liquid = Vars.content.getByName(ContentType.liquid, name);
-    //     if (liquid != null) return whereis(liquid, sector);
-    //     throw new IllegalArgumentException("Unknown item or liquid: " + name);
-    // }
+    public String resources() {
+        return resources((Sector)null);
+    }
 
     // note that this could be trivially extended via overloads to groupings of liquid, or groupings of resources
     // I have no current use case for doing so.
+    // the above getSectorResourceGroups already returns grouped data, but returns multiple kinds of data for each
+    // grouping, so I can't use such a method there
     private <T extends Location> String formattedSectorItemGroups(Seq<T> data, Function<T, Item> itemGetter,
                                                                   TriFunction<Sector, Item, Seq<T>, String> formatter) {
         if (data.isEmpty()) { return ""; }
@@ -320,7 +212,7 @@ public class CampaignReporter {
 
         for (var element : data) {
             var sector = element.sector;
-            var resource = Optional.ofNullable(itemGetter.apply(element)).map(Resource::of).orElse(Resource.NONE);
+            var resource = Resource.ofOrNone(itemGetter.apply(element));
 
             var byResource = bySector.get(sector);
             if (byResource == null) {

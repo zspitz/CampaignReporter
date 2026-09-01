@@ -3,6 +3,8 @@ package campaignreporter;
 import mindustry.type.Sector;
 
 public class Patch extends LocatedResource {
+    // TODO instead of "uncovered", what we're really interested in is "undrilled/unpumped": tiles without a drill or
+    // mine on them, depending on the resource type
     int tileCount;
     int uncoveredTileCount;
 
